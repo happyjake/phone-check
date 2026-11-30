@@ -32,7 +32,7 @@ phone.dat 2502 · 黄页 455 条 · 在线已查
      - 众包标记 骚扰电话
 ```
 
-零依赖，单文件 TypeScript；Node ≥ 22.18 或 23.6（原生跑 `.mts`）。
+零依赖，单文件；Node ≥ 20。
 
 ## 运行
 
@@ -82,7 +82,10 @@ git clone https://github.com/happyjake/phone-check && node phone-check/bin/phone
 ## 开发
 
 ```sh
-npm test        # node --test，合成 phone.dat 夹具，不联网
+npm install     # 开发依赖只有 typescript 和 @types/node
+npm test        # tsc --checkJs 类型检查 + node --test（合成 phone.dat 夹具，不联网）
 ```
+
+源码是带 JSDoc 类型、`// @ts-check` 的纯 JavaScript，不是 `.mts`：npm 把包装进 `node_modules` 后 Node 拒绝做类型擦除（`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`），`.mts` 的 bin 一装就不能跑。
 
 MIT

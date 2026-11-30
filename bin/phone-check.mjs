@@ -25,23 +25,25 @@
 // Env: PHONE_CHECK_CACHE    cache directory, default ~/.cache/phone-check (phone.dat, vcards.json)
 //      PHONE_CHECK_DAT_URL  another phone.dat to download (a mirror, a pinned version), default pangongzi/phone on GitHub
 // Exit: 0 answered, 1 a download failed, 2 usage. Offline lookups never fail on an unknown number: the verdict says so.
-// Needs Node ≥ 22.18 / 23.6 (native .mts type stripping); no dependencies.
+// Needs Node ≥ 20; no dependencies, no build step. Plain JavaScript with JSDoc types (checked by `tsc --checkJs` in
+// the test script): a .mts bin cannot run once npm installs it — Node refuses to strip types inside node_modules.
+//
+// @ts-check
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { join } from "node:path";
 
-export type Shape = "mobile" | "landline" | "service95" | "service1010" | "service400" | "short" | "unknown";
-export interface GeoInfo { prefix: string; province: string; city: string; zip: string; areaCode: string; carrier: string; virtual: boolean }
-export interface YellowEntry { number: string; organization: string; category: string; url?: string }
-export interface Online {
-  tencentCode?: number; tencentText?: string; tencentNote?: string;
-  area360?: { province: string; city: string; sp: string };
-  tmini?: { text: string; province?: string; city?: string; cardType?: string };
-}
-export interface Verdict { label: string; reasons: string[] }
-export interface Result { number: string; shape: Shape; geo?: GeoInfo; yellow?: YellowEntry; online?: Online; verdict: Verdict }
+/**
+ * @typedef {"mobile" | "landline" | "service95" | "service1010" | "service400" | "short" | "unknown"} Shape
+ * @typedef {{ prefix: string, province: string, city: string, zip: string, areaCode: string, carrier: string, virtual: boolean }} GeoInfo
+ * @typedef {{ number: string, organization: string, category: string, url?: string }} YellowEntry
+ * @typedef {{ tencentCode?: number, tencentText?: string, tencentNote?: string, area360?: { province: string, city: string, sp: string }, tmini?: { text: string, province?: string, city?: string, cardType?: string } }} Online
+ * @typedef {{ label: string, reasons: string[] }} Verdict
+ * @typedef {{ number: string, shape: Shape, geo?: GeoInfo, yellow?: YellowEntry, online?: Online, verdict: Verdict }} Result
+ * @typedef {{ organization: string, category: string, url?: string, phones: string[] }} ParsedVcard
+ */
 
 const DAT_URL = "https://raw.githubusercontent.com/pangongzi/phone/master/src/data/phone.dat";
 const VCARDS_TREE_URL = "https://api.github.com/repos/metowolf/vCards/git/trees/master?recursive=1";
@@ -49,11 +51,14 @@ const VCARDS_RAW = "https://raw.githubusercontent.com/metowolf/vCards/master/";
 const TENCENT_REFERER = "https://yun.m.qq.com/shouguan/audit/";
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
 
-const CARRIER: Record<number, string> = { 1: "移动", 2: "联通", 3: "电信", 4: "电信虚拟", 5: "联通虚拟", 6: "移动虚拟", 7: "广电", 8: "广电虚拟" };
-const TENCENT_CODE: Record<number, string> = { 0: "无标记", 1: "机构电话", 2: "广告营销", 4: "商业营销", 5: "商户认证" };
+/** @type {Record<number, string>} */
+const CARRIER = { 1: "移动", 2: "联通", 3: "电信", 4: "电信虚拟", 5: "联通虚拟", 6: "移动虚拟", 7: "广电", 8: "广电虚拟" };
+/** @type {Record<number, string>} */
+const TENCENT_CODE = { 0: "无标记", 1: "机构电话", 2: "广告营销", 4: "商业营销", 5: "商户认证" };
 
 // ---------- number normalisation and shape ----------
-export function normalize(raw: string): string {
+/** @param {string} raw */
+export function normalize(raw) {
   let s = raw.trim().replace(/[\s\-()（）]/g, "");
   if (s.startsWith("+86")) s = s.slice(3);
   else if (s.startsWith("0086")) s = s.slice(4);
@@ -61,7 +66,8 @@ export function normalize(raw: string): string {
   return s;
 }
 
-export function classifyShape(n: string): Shape {
+/** @param {string} n @returns {Shape} */
+export function classifyShape(n) {
   if (/^1[3-9]\d{9}$/.test(n)) return "mobile";
   if (/^0\d{9,11}$/.test(n)) return "landline";
   if (/^95\d{3,4}$/.test(n)) return "service95";
@@ -75,14 +81,26 @@ export function classifyShape(n: string): Shape {
 // Header 8 bytes: version (4 ASCII, 2502 = 2025-02) + offset of the first index entry (uint32 LE). Index entries run to
 // EOF, 9 bytes each, sorted: prefix as uint32 LE (NOT 7 ASCII digits), record offset uint32 LE, card type uint8.
 // Record: "<省>|<市>|<邮编>|<区号>\0".
-export function datVersion(buf: Buffer): string { return buf.subarray(0, 4).toString("ascii"); }
 
-function readRecord(buf: Buffer, offset: number): string[] {
+/** @param {Buffer} buf */
+export function datVersion(buf) { return buf.subarray(0, 4).toString("ascii"); }
+
+/**
+ * @param {Buffer} buf
+ * @param {number} offset
+ * @returns {string[]}
+ */
+function readRecord(buf, offset) {
   let end = offset; while (end < buf.length && buf[end] !== 0) end++;
   return buf.subarray(offset, end).toString("utf8").split("|");
 }
 
-export function lookupDat(buf: Buffer, digits: string): GeoInfo | undefined {
+/**
+ * @param {Buffer} buf
+ * @param {string} digits
+ * @returns {GeoInfo | undefined}
+ */
+export function lookupDat(buf, digits) {
   const prefix = digits.slice(0, 7);
   if (!/^\d{7}$/.test(prefix)) return undefined;
   const key = Number(prefix);
@@ -103,15 +121,22 @@ export function lookupDat(buf: Buffer, digits: string): GeoInfo | undefined {
   return undefined;
 }
 
-let areaCodeMap: Map<string, { province: string; city: string; zip: string }> | undefined;
+/** @type {Map<string, { province: string, city: string, zip: string }> | undefined} */
+let areaCodeMap;
 
-// Landline area code → province/city, induced from the dat's own records (every prefix record carries its area code).
-export function landlineGeo(buf: Buffer, n: string): GeoInfo | undefined {
+/**
+ * Landline area code → province/city, induced from the dat's own records (every prefix record carries its area code).
+ * @param {Buffer} buf
+ * @param {string} n
+ * @returns {GeoInfo | undefined}
+ */
+export function landlineGeo(buf, n) {
   areaCodeMap ??= (() => {
-    const map = new Map<string, { province: string; city: string; zip: string }>();
+    /** @type {Map<string, { province: string, city: string, zip: string }>} */
+    const map = new Map();
     const indexStart = buf.readUInt32LE(4);
     const count = Math.floor((buf.length - indexStart) / 9);
-    const seen = new Set<number>();
+    const seen = new Set();
     for (let i = 0; i < count; i++) {
       const recordOffset = buf.readUInt32LE(indexStart + i * 9 + 4);
       if (seen.has(recordOffset)) continue;
@@ -130,13 +155,17 @@ export function landlineGeo(buf: Buffer, n: string): GeoInfo | undefined {
 
 // ---------- offline 黄页: metowolf/vCards ----------
 // One vCard is a small fixed YAML: basic.organization, basic.cellPhone (a list of "- number" lines), basic.url.
-interface ParsedVcard { organization: string; category: string; url?: string; phones: string[] }
 
-export function parseVcard(text: string, category: string): ParsedVcard | undefined {
+/**
+ * @param {string} text
+ * @param {string} category
+ * @returns {ParsedVcard | undefined}
+ */
+export function parseVcard(text, category) {
   const organization = /^ {2}organization:\s*(.+)$/m.exec(text)?.[1]?.trim().replace(/^["']|["']$/g, "");
   if (!organization) return undefined;
   const url = /^ {2}url:\s*(\S+)$/m.exec(text)?.[1];
-  const phones: string[] = [];
+  const phones = [];
   const list = /^ {2}cellPhone:\s*\n((?: {4}- .*(?:\n|$))+)/m.exec(text)?.[1];
   if (list) for (const line of list.trimEnd().split("\n")) {
     const value = normalize(line.replace(/^ {4}- /, "").trim().replace(/^["']|["']$/g, ""));
@@ -145,23 +174,41 @@ export function parseVcard(text: string, category: string): ParsedVcard | undefi
   return { organization, category, ...(url ? { url } : {}), phones };
 }
 
-export function lookupYellow(entries: YellowEntry[], n: string): YellowEntry | undefined {
+/**
+ * @param {YellowEntry[]} entries
+ * @param {string} n
+ * @returns {YellowEntry | undefined}
+ */
+export function lookupYellow(entries, n) {
   return entries.find((e) => e.number === n);
 }
 
-async function download(url: string, what: string, init: RequestInit): Promise<Response> {
-  let res: Response;
+/**
+ * @param {string} url
+ * @param {string} what
+ * @param {RequestInit} init
+ * @returns {Promise<Response>}
+ */
+async function download(url, what, init) {
+  let res;
   try { res = await fetch(url, init); }
-  catch (error) { throw new Error(`${what} download failed: ${(error as { cause?: { message?: string } }).cause?.message ?? (error as Error).message} (${url})`); }
+  catch (error) {
+    const cause = /** @type {{ cause?: { message?: string } }} */ (error)?.cause?.message;
+    throw new Error(`${what} download failed: ${cause ?? /** @type {Error} */ (error).message} (${url})`);
+  }
   if (!res.ok) throw new Error(`${what} download failed: HTTP ${res.status} (${url})`);
   return res;
 }
 
-async function ensureDat(cacheDir: string, refresh: boolean): Promise<Buffer> {
+/**
+ * @param {string} cacheDir
+ * @param {boolean} refresh
+ * @returns {Promise<Buffer>}
+ */
+async function ensureDat(cacheDir, refresh) {
   const path = join(cacheDir, "phone.dat");
   if (!refresh) { try { return await readFile(path); } catch { /* not cached yet */ } }
   const res = await download(process.env.PHONE_CHECK_DAT_URL || DAT_URL, "phone.dat", { signal: AbortSignal.timeout(120_000) });
-  if (!res.ok) throw new Error(`phone.dat download failed: HTTP ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length < 8 || !/^\d{4}$/.test(datVersion(buf))) throw new Error(`phone.dat download is not a phone.dat (${buf.length} bytes)`);
   await mkdir(cacheDir, { recursive: true });
@@ -169,13 +216,19 @@ async function ensureDat(cacheDir: string, refresh: boolean): Promise<Buffer> {
   return buf;
 }
 
-async function ensureYellow(cacheDir: string, refresh: boolean): Promise<YellowEntry[]> {
+/**
+ * @param {string} cacheDir
+ * @param {boolean} refresh
+ * @returns {Promise<YellowEntry[]>}
+ */
+async function ensureYellow(cacheDir, refresh) {
   const path = join(cacheDir, "vcards.json");
-  if (!refresh) { try { return JSON.parse(await readFile(path, "utf8")) as YellowEntry[]; } catch { /* not cached yet */ } }
+  if (!refresh) { try { return JSON.parse(await readFile(path, "utf8")); } catch { /* not cached yet */ } }
   const treeRes = await download(VCARDS_TREE_URL, "vCards tree", { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20_000) });
-  const tree = (await treeRes.json()) as { tree: { path: string }[] };
+  const tree = /** @type {{ tree: { path: string }[] }} */ (await treeRes.json());
   const paths = tree.tree.map((t) => t.path).filter((p) => /^data\/.+\.yaml$/.test(p));
-  const entries: YellowEntry[] = [];
+  /** @type {YellowEntry[]} */
+  const entries = [];
   await Promise.all(paths.map(async (p) => {
     const category = p.split("/")[1];
     const res = await fetch(VCARDS_RAW + encodeURI(p), { signal: AbortSignal.timeout(20_000) });
@@ -191,21 +244,35 @@ async function ensureYellow(cacheDir: string, refresh: boolean): Promise<YellowE
 }
 
 // ---------- online crowd tags ----------
-async function get(url: string, referer?: string): Promise<string | undefined> {
+/**
+ * @param {string} url
+ * @param {string} [referer]
+ * @returns {Promise<string | undefined>}
+ */
+async function get(url, referer) {
   try {
     const res = await fetch(url, { headers: { "User-Agent": UA, ...(referer ? { Referer: referer } : {}) }, signal: AbortSignal.timeout(6000) });
     return res.ok ? await res.text() : undefined;
   } catch { return undefined; }
 }
 
-function jsonp(text: string | undefined): Record<string, unknown> | undefined {
+/**
+ * @param {string | undefined} text
+ * @returns {Record<string, unknown> | undefined}
+ */
+function jsonp(text) {
   if (!text) return undefined;
   const body = /^[^(]*\((.*)\)\s*;?\s*$/s.exec(text)?.[1] ?? text;
-  try { return JSON.parse(body) as Record<string, unknown>; } catch { return undefined; }
+  try { return JSON.parse(body); } catch { return undefined; }
 }
 
-export async function lookupOnline(n: string, shape: Shape): Promise<Online> {
-  const out: Online = {};
+/**
+ * @param {string} n
+ * @param {Shape} shape
+ * @returns {Promise<Online>}
+ */
+export async function lookupOnline(n, shape) {
+  const out = {};
   const tencentable = shape === "mobile" || shape === "service95" || shape === "service1010" || shape === "short";
   const [txMobile, txLandline, area360, tmini] = await Promise.all([
     tencentable ? get(`https://yun.m.qq.com/core/sjg/moblie_phone_type?phone=${n}&callback=cb`, TENCENT_REFERER) : undefined,
@@ -226,9 +293,17 @@ export async function lookupOnline(n: string, shape: Shape): Promise<Online> {
 const TAG_COURIER = /快递|外卖|送餐|闪送|跑腿|骑手|配送|速递|物流/;
 const TAG_HARASS = /骚扰|诈骗|推销|营销|广告|中介|贷款|催收|保险|理财|招聘|猎头|房产|培训|作弊|违法/;
 
-export function decide(n: string, shape: Shape, geo: GeoInfo | undefined, yellow: YellowEntry | undefined, on: Online | undefined): Verdict {
-  const reasons: string[] = [];
-  const tags: string[] = [];
+/**
+ * @param {string} n
+ * @param {Shape} shape
+ * @param {GeoInfo | undefined} geo
+ * @param {YellowEntry | undefined} yellow
+ * @param {Online | undefined} on
+ * @returns {Verdict}
+ */
+export function decide(n, shape, geo, yellow, on) {
+  const reasons = [];
+  const tags = [];
   if (on?.tencentText) tags.push(on.tencentText);
   if (on?.tmini?.text) tags.push(on.tmini.text);
   if (on?.tencentCode === 2 || on?.tencentCode === 4) tags.push("营销");
@@ -272,7 +347,8 @@ const HELP = `phone-check <number>... [--online] [--json] [--refresh]
 Env: PHONE_CHECK_CACHE    cache dir, default ~/.cache/phone-check
       PHONE_CHECK_DAT_URL  another phone.dat to download, default pangongzi/phone on GitHub`;
 
-function print(r: Result): void {
+/** @param {Result} r */
+function print(r) {
   console.log(`\n${r.number}  [${r.shape}]`);
   if (r.geo) console.log(`  归属地: ${r.geo.province} ${r.geo.city}  ${r.geo.carrier}${r.geo.virtual ? "（虚拟运营商）" : ""}  区号 ${r.geo.areaCode}  邮编 ${r.geo.zip}`);
   else if (r.online?.area360) console.log(`  归属地(360): ${r.online.area360.province} ${r.online.area360.city} ${r.online.area360.sp}`);
@@ -285,18 +361,23 @@ function print(r: Result): void {
   for (const reason of r.verdict.reasons) console.log(`     - ${reason}`);
 }
 
-export async function main(argv: string[]): Promise<number> {
+/**
+ * @param {string[]} argv
+ * @returns {Promise<number>}
+ */
+export async function main(argv) {
   const flags = new Set(argv.filter((a) => a.startsWith("--")));
   const numbers = argv.filter((a) => !a.startsWith("--")).map(normalize).filter(Boolean);
   if (flags.has("--help") || flags.has("-h")) { console.log(HELP); return 0; }
   if (!numbers.length || [...flags].some((f) => !["--online", "--json", "--refresh"].includes(f))) { console.error(HELP); return 2; }
   const cacheDir = process.env.PHONE_CHECK_CACHE || join(homedir(), ".cache", "phone-check");
   const refresh = flags.has("--refresh");
-  let dat: Buffer, yellow: YellowEntry[];
+  let dat, yellow;
   try { [dat, yellow] = await Promise.all([ensureDat(cacheDir, refresh), ensureYellow(cacheDir, refresh)]); }
-  catch (error) { console.error(`phone-check: ${(error as Error).message}`); return 1; }
+  catch (error) { console.error(`phone-check: ${/** @type {Error} */ (error).message}`); return 1; }
 
-  const results: Result[] = [];
+  /** @type {Result[]} */
+  const results = [];
   for (const number of numbers) {
     const shape = classifyShape(number);
     const geo = shape === "mobile" ? lookupDat(dat, number) : shape === "landline" ? landlineGeo(dat, number) : undefined;
@@ -310,4 +391,6 @@ export async function main(argv: string[]): Promise<number> {
   return 0;
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) process.exit(await main(process.argv.slice(2)));
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  main(process.argv.slice(2)).then((code) => process.exit(code), (error) => { console.error(`phone-check: ${error?.message ?? error}`); process.exit(1); });
+}

@@ -1,3 +1,4 @@
+// @ts-check
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -5,17 +6,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { classifyShape, decide, landlineGeo, lookupDat, normalize, parseVcard } from '../bin/phone-check.mts';
+import { classifyShape, decide, landlineGeo, lookupDat, normalize, parseVcard } from '../bin/phone-check.mjs';
 
-const cli = fileURLToPath(new URL('../bin/phone-check.mts', import.meta.url));
+const cli = fileURLToPath(new URL('../bin/phone-check.mjs', import.meta.url));
 
 // A synthetic phone.dat built the way the real one is laid out: header, records, then 9-byte index entries sorted by
 // the 7-digit prefix as a uint32 (the real one's trap: the prefix is not ASCII).
-function buildDat(records: [prefix: number, type: number, text: string][]): Buffer {
+/**
+ * @param {[prefix: number, type: number, text: string][]} records
+ * @returns {Buffer}
+ */
+function buildDat(records) {
   const header = Buffer.alloc(8);
   header.write('2502', 0, 'ascii');
   let recordRegion = Buffer.alloc(0);
-  const offsets = new Map<string, number>();
+  /** @type {Map<string, number>} */
+  const offsets = new Map();
   for (const [, , text] of records) {
     if (offsets.has(text)) continue;
     offsets.set(text, 8 + recordRegion.length);
@@ -25,7 +31,7 @@ function buildDat(records: [prefix: number, type: number, text: string][]): Buff
   const index = Buffer.alloc(sorted.length * 9);
   sorted.forEach(([prefix, type, text], i) => {
     index.writeUInt32LE(prefix, i * 9);
-    index.writeUInt32LE(offsets.get(text)!, i * 9 + 4);
+    index.writeUInt32LE(offsets.get(text) ?? 0, i * 9 + 4);
     index.writeUInt8(type, i * 9 + 8);
   });
   const buf = Buffer.concat([header, recordRegion, index]);
@@ -113,7 +119,11 @@ test('decide ranks 黄页, then crowd tags, then shape', () => {
   assert.equal(decide('123456789', 'unknown', undefined, undefined, undefined).label, '无法识别的号码形态');
 });
 
-function run(args: string[], env: Record<string, string> = {}) {
+/**
+ * @param {string[]} args
+ * @param {Record<string, string>} [env]
+ */
+function run(args, env = {}) {
   return spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: { ...process.env, ...env } });
 }
 

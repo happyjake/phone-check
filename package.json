@@ -5,9 +5,13 @@
   "license": "MIT",
   "repository": "github:happyjake/phone-check",
   "type": "module",
-  "bin": { "phone-check": "./bin/phone-check.mts" },
+  "bin": { "phone-check": "./bin/phone-check.mjs" },
   "files": ["bin"],
-  "engines": { "node": ">=22.18" },
-  "scripts": { "test": "node --test tests/phone-check.test.mts" },
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "typecheck": "tsc --noEmit --strict --checkJs --allowJs --target es2023 --module nodenext --moduleResolution nodenext --skipLibCheck --types node bin/phone-check.mjs tests/phone-check.test.mjs",
+    "test": "npm run typecheck && node --test tests/phone-check.test.mjs"
+  },
+  "devDependencies": { "@types/node": "^22", "typescript": "^5" },
   "keywords": ["phone", "归属地", "号码标记", "骚扰电话", "快递", "外卖", "caller-id", "china"]
 }
