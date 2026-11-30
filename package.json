@@ -1,0 +1,13 @@
+{
+  "name": "phone-check",
+  "version": "0.1.0",
+  "description": "Chinese phone number checker: 归属地/运营商 (offline phone.dat), 黄页 (metowolf/vCards), crowd tags (--online) → 快递外卖 / 骚扰营销 / 机构",
+  "license": "MIT",
+  "repository": "github:happyjake/phone-check",
+  "type": "module",
+  "bin": { "phone-check": "./bin/phone-check.mts" },
+  "files": ["bin"],
+  "engines": { "node": ">=22.18" },
+  "scripts": { "test": "node --test tests/phone-check.test.mts" },
+  "keywords": ["phone", "归属地", "号码标记", "骚扰电话", "快递", "外卖", "caller-id", "china"]
+}
