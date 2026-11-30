@@ -158,12 +158,43 @@ pub struct ParsedVcard {
     pub phones: Vec<String>,
 }
 
+fn is_unicode_format_mark(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x00AD
+            | 0x0600..=0x0605
+            | 0x061C
+            | 0x06DD
+            | 0x070F
+            | 0x0890..=0x0891
+            | 0x08E2
+            | 0x180E
+            | 0x200B..=0x200F
+            | 0x202A..=0x202E
+            | 0x2060..=0x2064
+            | 0x2066..=0x206F
+            | 0xFEFF
+            | 0xFFF9..=0xFFFB
+            | 0x110BD
+            | 0x110CD
+            | 0x13430..=0x1343F
+            | 0x1BCA0..=0x1BCA3
+            | 0x1D173..=0x1D17A
+            | 0xE0001
+            | 0xE0020..=0xE007F
+    )
+}
+
 /// Strip the same decorations as the reference CLI, then remove a Chinese country-code prefix.
 pub fn normalize(raw: &str) -> String {
     let mut s: String = raw
         .trim()
         .chars()
-        .filter(|c| !c.is_whitespace() && !matches!(c, '-' | '(' | ')' | '（' | '）'))
+        .filter(|&c| {
+            !c.is_whitespace()
+                && !is_unicode_format_mark(c)
+                && !matches!(c, '-' | '(' | ')' | '（' | '）')
+        })
         .collect();
     if let Some(rest) = s.strip_prefix("+86") {
         s = rest.to_owned();
@@ -1118,6 +1149,12 @@ mod tests {
         assert_eq!(normalize("008613800138000"), "13800138000");
         assert_eq!(normalize("(020) 1234 5678"), "02012345678");
         assert_eq!(normalize("0755-1234 5678"), "075512345678");
+        assert_eq!(
+            normalize("\u{202A}+86 138-0013-8000\u{202C}"),
+            "13800138000"
+        );
+        assert_eq!(normalize("\u{2068}(020) 1234 5678\u{2069}"), "02012345678");
+        assert_eq!(normalize("\u{200E}95338\u{200F}"), "95338");
     }
 
     #[test]
@@ -1131,6 +1168,8 @@ mod tests {
         assert_eq!(classify_shape("96110"), Shape::Short);
         assert_eq!(classify_shape("12345"), Shape::Short);
         assert_eq!(classify_shape("123456789012"), Shape::Unknown);
+        assert_eq!(classify_shape(&normalize("Mom")), Shape::Unknown);
+        assert_eq!(classify_shape(&normalize("张三")), Shape::Unknown);
     }
 
     #[test]

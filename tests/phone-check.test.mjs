@@ -53,6 +53,9 @@ test('normalize strips +86, 86, spacing, dashes and parentheses', () => {
   assert.equal(normalize('008613800138000'), '13800138000');
   assert.equal(normalize('(020) 1234 5678'), '02012345678');
   assert.equal(normalize('0755-1234 5678'), '075512345678');
+  assert.equal(normalize('\u202A+86 138-0013-8000\u202C'), '13800138000');
+  assert.equal(normalize('\u2068(020) 1234 5678\u2069'), '02012345678');
+  assert.equal(normalize('\u200E95338\u200F'), '95338');
 });
 
 test('classifyShape names each number shape', () => {
@@ -65,6 +68,8 @@ test('classifyShape names each number shape', () => {
   assert.equal(classifyShape('96110'), 'short');
   assert.equal(classifyShape('12345'), 'short');
   assert.equal(classifyShape('123456789012'), 'unknown');
+  assert.equal(classifyShape(normalize('Mom')), 'unknown');
+  assert.equal(classifyShape(normalize('张三')), 'unknown');
 });
 
 test('lookupDat binary-searches the uint32 index and maps the card type', () => {

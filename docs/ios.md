@@ -19,7 +19,13 @@ rustup target add aarch64-apple-ios
 cargo build --release --target aarch64-apple-ios
 ```
 
-将静态库加入 Xcode target 的 **Link Binary With Libraries**，并将 `include` 加入模块搜索路径；Swift 使用 `import PhoneCheck`。TLS 使用 rustls，不需要 OpenSSL。
+如需供 Xcode / SwiftPM `.binaryTarget` 直接链接的通用 `PhoneCheck.xcframework`（含 `ios-arm64`、`ios-arm64-simulator`、`macos-arm64` 三个 slice），可运行：
+
+```sh
+scripts/build-xcframework.sh [output_path]
+```
+
+使用 `PhoneCheck.xcframework` 时直接将其加入 Xcode target（或 SwiftPM `.binaryTarget`）即可，框架内部已自带 `Headers/phone_check.h` 与 `module.modulemap`，**不要**再把 `include` 加入模块搜索路径（否则会与外部 `include/module.modulemap` 冲突）。若改为直接链接裸静态库 `libphone_check.a`，再将 `include` 加入模块搜索路径。Swift 中统一使用 `import PhoneCheck`。TLS 使用 rustls，不需要 OpenSSL。
 
 ## 数据与线程
 

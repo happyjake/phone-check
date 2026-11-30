@@ -60,7 +60,7 @@ const TENCENT_CODE = { 0: "无标记", 1: "机构电话", 2: "广告营销", 4: 
 // ---------- number normalisation and shape ----------
 /** @param {string} raw */
 export function normalize(raw) {
-  let s = raw.trim().replace(/[\s\-()（）]/g, "");
+  let s = raw.trim().replace(/[\s\p{Cf}\-()（）]/gu, "");
   if (s.startsWith("+86")) s = s.slice(3);
   else if (s.startsWith("0086")) s = s.slice(4);
   else if (s.startsWith("86") && s.length === 13) s = s.slice(2);
