@@ -1,0 +1,29 @@
+[package]
+name = "phone-check"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.74"
+description = "Chinese phone number origin, official yellow-page and crowd-tag lookup"
+license = "MIT"
+repository = "https://github.com/happyjake/phone-check"
+
+[lib]
+name = "phone_check"
+crate-type = ["rlib", "staticlib"]
+
+[[bin]]
+name = "phone-check"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+# Keep native objects readable by Xcode's linker, whose LLVM can be older than rustc's.
+lto = false
+strip = true

@@ -1,0 +1,4 @@
+[target.aarch64-apple-ios]
+# Current Xcode releases no longer require bitcode. Embedding rustc's newer LLVM bitcode can make
+# the archive unreadable by an older installed Xcode linker, so always emit native arm64 objects.
+rustflags = ["-C", "embed-bitcode=no"]

@@ -1,0 +1,5 @@
+module PhoneCheck {
+    header "phone_check.h"
+    link "phone_check"
+    export *
+}

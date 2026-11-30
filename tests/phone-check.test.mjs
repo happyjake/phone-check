@@ -51,13 +51,13 @@ test('normalize strips +86, 86, spacing, dashes and parentheses', () => {
   assert.equal(normalize('+86 138-0013-8000'), '13800138000');
   assert.equal(normalize('8613800138000'), '13800138000');
   assert.equal(normalize('008613800138000'), '13800138000');
-  assert.equal(normalize('(020) 3957 5218'), '02039575218');
+  assert.equal(normalize('(020) 1234 5678'), '02012345678');
   assert.equal(normalize('0755-1234 5678'), '075512345678');
 });
 
 test('classifyShape names each number shape', () => {
   assert.equal(classifyShape('13800138000'), 'mobile');
-  assert.equal(classifyShape('02039575218'), 'landline');
+  assert.equal(classifyShape('02012345678'), 'landline');
   assert.equal(classifyShape('95338'), 'service95');
   assert.equal(classifyShape('950616'), 'service95');
   assert.equal(classifyShape('10109777'), 'service1010');
@@ -111,7 +111,7 @@ test('decide ranks 黄页, then crowd tags, then shape', () => {
   assert.equal(decide('95338', 'service95', undefined, courierYellow, undefined).label, '快递/外卖（平台官方号）');
   assert.equal(decide('95555', 'service95', undefined, { number: '95555', organization: '招商银行', category: '金融银行' }, undefined).label, '机构（金融银行：招商银行）');
   assert.equal(decide('13812345678', 'mobile', undefined, undefined, { tmini: { text: '快递送餐' } }).label, '快递/外卖（众包标记）');
-  assert.equal(decide('02039575218', 'landline', undefined, undefined, { tencentText: '商业营销', tmini: { text: '广告推销' } }).label, '骚扰/营销');
+  assert.equal(decide('02012345678', 'landline', undefined, undefined, { tencentText: '商业营销', tmini: { text: '广告推销' } }).label, '骚扰/营销');
   assert.match(decide('13812345678', 'mobile', undefined, undefined, { tmini: { text: '圆通快递' }, tencentCode: 4 }).label, /并存/);
   const virtual = decide('16512345678', 'mobile', { prefix: '1651234', province: '北京', city: '北京', zip: '100000', areaCode: '010', carrier: '移动虚拟', virtual: true }, undefined, { tencentCode: 0 });
   assert.equal(virtual.label, '普通手机号（无标记，可能是骑手/快递员本人或私人）');

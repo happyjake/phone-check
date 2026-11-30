@@ -20,7 +20,7 @@
 //     --json     machine-readable output
 //     --refresh  re-download phone.dat and the 黄页 before answering
 //
-// Numbers may be written any way: +86 138-0013-8000, (020) 3957 5218, 0755-12345678.
+// Numbers may be written any way: +86 138-0013-8000, (020) 1234 5678, 0755-12345678.
 //
 // Env: PHONE_CHECK_CACHE    cache directory, default ~/.cache/phone-check (phone.dat, vcards.json)
 //      PHONE_CHECK_DAT_URL  another phone.dat to download (a mirror, a pinned version), default pangongzi/phone on GitHub
@@ -50,7 +50,7 @@ const DAT_URL = "https://raw.githubusercontent.com/pangongzi/phone/master/src/da
 const VCARDS_TREE_URL = "https://api.github.com/repos/metowolf/vCards/git/trees/master?recursive=1";
 const VCARDS_RAW = "https://raw.githubusercontent.com/metowolf/vCards/master/";
 const TENCENT_REFERER = "https://yun.m.qq.com/shouguan/audit/";
-const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
 
 /** @type {Record<number, string>} */
 const CARRIER = { 1: "移动", 2: "联通", 3: "电信", 4: "电信虚拟", 5: "联通虚拟", 6: "移动虚拟", 7: "广电", 8: "广电虚拟" };
@@ -374,8 +374,11 @@ export async function main(argv) {
   const cacheDir = process.env.PHONE_CHECK_CACHE || join(homedir(), ".cache", "phone-check");
   const refresh = flags.has("--refresh");
   let dat, yellow;
-  try { [dat, yellow] = await Promise.all([ensureDat(cacheDir, refresh), ensureYellow(cacheDir, refresh)]); }
-  catch (error) { console.error(`phone-check: ${/** @type {Error} */ (error).message}`); return 1; }
+  try {
+    // Complete phone.dat first so a local DAT failure cannot start unrelated vCards requests.
+    dat = await ensureDat(cacheDir, refresh);
+    yellow = await ensureYellow(cacheDir, refresh);
+  } catch (error) { console.error(`phone-check: ${/** @type {Error} */ (error).message}`); return 1; }
 
   /** @type {Result[]} */
   const results = [];
