@@ -118,4 +118,14 @@ npm test                 # Node 参考实现的类型检查与测试
 
 Rust 单测和 CLI 集成测试使用进程中生成的合成 `phone.dat`、临时缓存和 loopback mock；离线测试不执行 HTTP，在线测试不访问外网。仓库不保存真实来电数据。
 
+### 推送：这个仓库双推
+
+每次推送都同时推到 `origin`（happyjake）和 `rocrp`（github.com/rocrp/phone-check）：
+
+```sh
+git push origin main && git push rocrp main
+```
+
+新克隆先加第二个远端：`git remote add rocrp git@github.com:rocrp/phone-check.git`。
+
 MIT
