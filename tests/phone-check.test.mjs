@@ -1,7 +1,7 @@
 // @ts-check
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -170,6 +170,22 @@ test('the CLI prints a readable report and refuses bad usage', () => {
     assert.equal(run([], { PHONE_CHECK_CACHE: cache }).status, 2);
     assert.equal(run(['--bogus'], { PHONE_CHECK_CACHE: cache }).status, 2);
     assert.equal(run(['--help']).status, 0);
+  } finally {
+    rmSync(cache, { recursive: true, force: true });
+  }
+});
+
+test('the CLI runs when invoked through a symlink, the way npm and npx install its bin', () => {
+  const cache = mkdtempSync(join(tmpdir(), 'phone-check-link-'));
+  try {
+    writeFileSync(join(cache, 'phone.dat'), DAT);
+    writeFileSync(join(cache, 'vcards.json'), '[]');
+    // node_modules/.bin/phone-check → ../phone-check/bin/phone-check.mjs: argv[1] is the link, import.meta.url is not
+    const link = join(cache, 'phone-check');
+    symlinkSync(cli, link);
+    const result = spawnSync(process.execPath, [link, '95338'], { encoding: 'utf8', env: { ...process.env, PHONE_CHECK_CACHE: cache } });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /95338 {2}\[service95\]/, 'a bare import that never ran main would print nothing');
   } finally {
     rmSync(cache, { recursive: true, force: true });
   }

@@ -30,6 +30,7 @@
 //
 // @ts-check
 
+import { realpathSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -391,6 +392,11 @@ export async function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+// Run only when executed, not imported. npm and npx invoke the bin through a symlink (node_modules/.bin/phone-check
+// → ../phone-check/bin/phone-check.mjs): process.argv[1] is that symlink while import.meta.url is the real file, so
+// compare real paths or every npx run exits silently with 0 (it did, until a test invoked it through a symlink).
+let invokedPath;
+try { invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : undefined; } catch { /* argv[1] is not a file on disk */ }
+if (invokedPath && pathToFileURL(invokedPath).href === import.meta.url) {
   main(process.argv.slice(2)).then((code) => process.exit(code), (error) => { console.error(`phone-check: ${error?.message ?? error}`); process.exit(1); });
 }
