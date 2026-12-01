@@ -9,7 +9,7 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin
 
 cargo build --release --target aarch64-apple-ios
 cargo build --release --target aarch64-apple-ios-sim
-cargo build --release --target aarch64-apple-darwin
+MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-15.0}" cargo build --release --target aarch64-apple-darwin
 
 STAGE_HEADERS="$(mktemp -d "${TMPDIR:-/tmp}/phone-check-headers.XXXXXX")"
 trap 'rm -rf "$STAGE_HEADERS"' EXIT
